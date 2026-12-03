@@ -1,0 +1,452 @@
+{
+ "$schema": "../simulation-program.schema.json",
+ "key": "kr1410-pick-place",
+ "name": "Kassow KR1410 pick and place",
+ "description": "Kassow KR1410 7-axis robot without a cell: picks a part about 1 m to its right at 290 mm height, carries it over the top and places it on the left, then returns home; 12.3 s per cycle. Joint angles in degrees with the CAD pose (all 0, arm straight up) as zero, matching cad/kassow-kr1410.rig.json; J2 + J4 + J6 = 180 keeps the tool pointing down at pick and place. Every few minutes the gripper vacuum leaks for about a minute and some parts are dropped (rejected). All values are simulated.",
+ "cycle": 12.3,
+ "episodes": [
+  {
+   "name": "vacuum_leak",
+   "first": [
+    90,
+    300
+   ],
+   "every": [
+    300,
+    900
+   ],
+   "duration": [
+    40,
+    80
+   ]
+  }
+ ],
+ "quality": {
+  "rejectP": 0.002,
+  "during": {
+   "vacuum_leak": 0.15
+  },
+  "window": 300
+ },
+ "groups": [
+  {
+   "type": "c8y_JointPosition",
+   "fragment": "c8y_JointPosition",
+   "every": 0.25,
+   "series": [
+    {
+     "name": "J1",
+     "unit": "deg",
+     "decimals": 2,
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       0,
+       0,
+       -55,
+       -55,
+       -55,
+       -55,
+       -55,
+       -55,
+       0,
+       0,
+       60,
+       60,
+       60,
+       60,
+       60,
+       60,
+       0
+      ]
+     }
+    },
+    {
+     "name": "J2",
+     "unit": "deg",
+     "decimals": 2,
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       0,
+       0,
+       30,
+       30,
+       44,
+       44,
+       30,
+       30,
+       12,
+       12,
+       30,
+       30,
+       44,
+       44,
+       30,
+       30,
+       0
+      ]
+     }
+    },
+    {
+     "name": "J3",
+     "unit": "deg",
+     "decimals": 2,
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       0,
+       0,
+       8,
+       8,
+       8,
+       8,
+       8,
+       8,
+       -12,
+       -12,
+       -8,
+       -8,
+       -8,
+       -8,
+       -8,
+       -8,
+       0
+      ]
+     }
+    },
+    {
+     "name": "J4",
+     "unit": "deg",
+     "decimals": 2,
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       90,
+       90,
+       95,
+       95,
+       100,
+       100,
+       95,
+       95,
+       105,
+       105,
+       95,
+       95,
+       100,
+       100,
+       95,
+       95,
+       90
+      ]
+     }
+    },
+    {
+     "name": "J5",
+     "unit": "deg",
+     "decimals": 2,
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       0,
+       0,
+       -8,
+       -8,
+       -8,
+       -8,
+       -8,
+       -8,
+       12,
+       12,
+       8,
+       8,
+       8,
+       8,
+       8,
+       8,
+       0
+      ]
+     }
+    },
+    {
+     "name": "J6",
+     "unit": "deg",
+     "decimals": 2,
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       60,
+       60,
+       55,
+       55,
+       36,
+       36,
+       55,
+       55,
+       63,
+       63,
+       55,
+       55,
+       36,
+       36,
+       55,
+       55,
+       60
+      ]
+     }
+    },
+    {
+     "name": "J7",
+     "unit": "deg",
+     "decimals": 2,
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       0,
+       0,
+       -40,
+       -40,
+       -40,
+       -40,
+       -40,
+       -40,
+       90,
+       90,
+       45,
+       45,
+       45,
+       45,
+       45,
+       45,
+       0
+      ]
+     }
+    },
+    {
+     "name": "Vacuum",
+     "unit": "",
+     "keyframes": {
+      "t": [
+       0,
+       1,
+       2.6,
+       2.8,
+       3.5,
+       4.3,
+       5,
+       5.2,
+       6.6,
+       6.8,
+       8.2,
+       8.4,
+       9.1,
+       9.9,
+       10.6,
+       10.8,
+       12.3
+      ],
+      "v": [
+       0,
+       0,
+       0,
+       0,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       1,
+       0,
+       0,
+       0,
+       0,
+       0
+      ],
+      "step": true
+     }
+    }
+   ]
+  },
+  {
+   "type": "c8y_RobotStatus",
+   "fragment": "c8y_RobotStatus",
+   "every": 5,
+   "series": [
+    {
+     "name": "picksPerMinute",
+     "unit": "1/min",
+     "decimals": 1,
+     "metric": "rate"
+    },
+    {
+     "name": "placed",
+     "unit": "parts",
+     "metric": "good"
+    },
+    {
+     "name": "dropped",
+     "unit": "parts",
+     "metric": "rejected"
+    },
+    {
+     "name": "dropRate",
+     "unit": "%",
+     "decimals": 2,
+     "metric": "rejectRate"
+    },
+    {
+     "name": "gripperVacuum",
+     "unit": "kPa",
+     "decimals": 1,
+     "noise": {
+      "mean": -78,
+      "amp": 1.2,
+      "relax": 0.4,
+      "during": {
+       "vacuum_leak": -52
+      }
+     }
+    },
+    {
+     "name": "j2MotorTemp",
+     "unit": "°C",
+     "decimals": 1,
+     "noise": {
+      "mean": 46,
+      "amp": 0.3,
+      "relax": 0.05
+     }
+    }
+   ]
+  }
+ ]
+}

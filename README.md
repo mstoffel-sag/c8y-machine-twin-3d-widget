@@ -26,14 +26,49 @@ line and the widget) and a skill that tells an AI how to write it.
 | `lib/` | JSON Schema checker and Cumulocity REST helpers shared by the CLIs |
 | `tools/` | Converters from real CAD data: `step2glb.py` (STEP), `urdf2rig.py` (URDF), `glb_writer.py` |
 | `.claude/skills/` | Skills for AI assistants: `scene-model`, `rig-definition`, `simulation-program` (open Agent Skills format; `.github/skills` and `.agents/skills` link here) |
-| `AGENTS.md` | Instructions for AI coding agents (Codex, Copilot, Cursor and others read it); `CLAUDE.md` imports it and adds tenant notes |
+| `AGENTS.md` | Instructions for AI coding agents (Codex, Copilot, Cursor and others read it); `CLAUDE.md` imports it |
 
 Examples (kept as references, nothing in the code depends on them):
 
 | Machine | Model | Rig | Program |
 | --- | --- | --- | --- |
-| Kassow KR1410 robot | `cad/kassow-kr1410.glb` (from STEP) | `cad/kassow-kr1410.rig.json` | |
+| Kassow KR1410 robot | `cad/kassow-kr1410.glb` (from STEP) | `cad/kassow-kr1410.rig.json` | `sim/programs/kr1410-pick-place.json` |
 | Intermittent cartoner, schematic, in the class of the Uhlmann C 2155 | `cad/cartoner-c2155-schematic.glb` (from `cad/cartoner-c2155-schematic.scene.json`) | `cad/cartoner-c2155-schematic.rig.json` | `sim/programs/cartoner-c2155.json` |
+
+## Example: robot dashboard in five minutes
+
+Everything for the Kassow KR1410 example is in the repository. On a tenant:
+
+1. Deploy the plugin (`machine-twin-3d.zip` from the GitHub release) and the EPL app
+   `RigSimulator.mon` (Administration > Streaming Analytics > EPL apps, activate).
+2. Upload the rig and the simulation program to the tenant's libraries:
+   ```bash
+   eval $(c8y sessions set)
+   ```
+   ```bash
+   node cad/rig.mjs upload cad/kassow-kr1410.rig.json && node sim/program.mjs upload sim/programs/kr1410-pick-place.json
+   ```
+3. Create a device for the demo and start the program on it, so its data points exist:
+   ```bash
+   node sim/program.mjs start kr1410-pick-place --device <device id> --minutes 60
+   ```
+   The robot runs a 12.3 s pick-and-place cycle: `c8y_JointPosition` with `J1` … `J7` in degrees
+   four times a second, and every 5 s `c8y_RobotStatus` with picks per minute, placed and dropped
+   parts, drop rate, gripper vacuum and J2 motor temperature. Every few minutes the gripper vacuum
+   leaks and parts drop, which makes a good story for graph and KPI widgets next to the 3D view.
+4. Add **Machine Twin 3D** to the device's dashboard. In its settings: **Upload**
+   `cad/kassow-kr1410.glb`, pick **Kassow KR1410** in the rig library and press **Use**, pick the
+   data points `c8y_JointPosition` → `J1` to `J7` in that order, set Simulation to *On this device,
+   stored* with program **Kassow KR1410 pick and place**, and save.
+5. From now on **Simulate** and **Stop simulation** in the widget start and stop it (as do
+   `node sim/program.mjs start|stop`), and **Replay** plays back what was recorded.
+
+A real robot only needs its joint angles as measurements (any fragment and series names, degrees
+or with `scale` for radians); pick those as data points instead, and simulate on it only with
+*live only* (`--live`), so no simulated data lands in its history.
+
+The cartoner works the same way with `cad/cartoner-c2155-schematic.*` and
+`sim/programs/cartoner-c2155.json` (8 joints from `c8y_CartonerAxes`).
 
 ## Creating a machine with AI
 
@@ -247,6 +282,8 @@ A program has a `cycle` in seconds, optional `episodes` (random disturbances) an
 seconds. Each series is exactly one of `keyframes` (value at cycle times), `segments` (moves over
 the cycle phase 0..1), `noise` (random walk, shifted during episodes) or `metric` (good,
 rejected, rejectRate, rate). `sim/simulation-program.schema.json` documents every field.
+`node sim/program.mjs start <key> --device <id> [--minutes 30] [--live]` and `stop --device <id>`
+start and stop a program without the widget.
 
 ```bash
 node sim/program.mjs validate sim/programs/my-machine.json

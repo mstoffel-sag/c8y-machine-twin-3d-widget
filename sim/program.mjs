@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Simulation programs for the generic RigSimulator EPL app: validate, upload, list, pull.
+// Simulation programs for the generic RigSimulator EPL app: validate, upload, list, pull,
+// start and stop.
 //
 // A program is a JSON document (schema: sim/simulation-program.schema.json) that describes one
 // machine's simulated measurements. RigSimulator plays any valid program; a new machine needs a
@@ -11,8 +12,12 @@
 //   node sim/program.mjs upload <file.json>...       validate, then create or update on the tenant
 //   node sim/program.mjs list                        programs on the tenant
 //   node sim/program.mjs pull <key> [file.json]      download a program (default sim/programs/<key>.json)
+//   node sim/program.mjs start <key> --device <id> [--minutes 30] [--live]
+//                                                    start the program on a device (what the widget's
+//                                                    Simulate button does); --live: transient, not stored
+//   node sim/program.mjs stop --device <id>          stop the device's simulation
 //
-// validate exits with 1 on errors; warnings don't fail. upload/list/pull read the session from the
+// validate exits with 1 on errors; warnings don't fail. upload/list/pull/start/stop read the session from the
 // env vars that `eval $(c8y sessions set)` exports (C8Y_HOST plus C8Y_TOKEN or user/password).
 // No dependencies: Node 18 or newer.
 
@@ -20,7 +25,10 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROGRAM_TYPE, validateProgram } from './program-validator.mjs';
-import { HOST, listByType, upsert } from '../lib/c8y.mjs';
+import { HOST, c8y, listByType, upsert } from '../lib/c8y.mjs';
+
+/** Control events RigSimulator listens to (type and fragment). */
+const CONTROL = 'c8y_SimulationControl';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SCHEMA = JSON.parse(readFileSync(join(HERE, 'simulation-program.schema.json'), 'utf8'));
@@ -64,6 +72,25 @@ async function main() {
       const id = await upsert(TYPE, mo?.id, program.name, program);
       console.log(`${f}: ${mo ? 'updated' : 'created'} "${program.key}" (id ${id})`);
     }
+  } else if (cmd === 'start' || cmd === 'stop') {
+    const opt = name => {
+      const i = args.indexOf(`--${name}`);
+      return i >= 0 ? args[i + 1] : undefined;
+    };
+    const device = opt('device');
+    const key = cmd === 'start' ? args[0] : undefined;
+    if (!device || (cmd === 'start' && (!key || key.startsWith('--'))))
+      throw new Error(cmd === 'start' ? 'usage: program.mjs start <key> --device <id> [--minutes 30] [--live]' : 'usage: program.mjs stop --device <id>');
+    if (key && !(await tenantPrograms()).some(m => m[TYPE].key === key)) throw new Error(`no program "${key}" on ${HOST}; upload it first`);
+    const minutes = Math.min(480, Math.max(1, Number(opt('minutes') ?? 30)));
+    const live = args.includes('--live');
+    const control =
+      cmd === 'start'
+        ? { running: true, stopAt: Math.round(Date.now() / 1000 + minutes * 60), program: key, startedBy: 'program.mjs', ...(live ? { transient: true } : {}) }
+        : { running: false, stoppedBy: 'program.mjs' };
+    const text = cmd === 'start' ? `Simulation "${key}" started for ${minutes} min${live ? ' (live only)' : ''}` : 'Simulation stopped';
+    await c8y('POST', '/event/events', { source: { id: device }, type: CONTROL, time: new Date().toISOString(), text, [CONTROL]: control });
+    console.log(`${text} on device ${device}`);
   } else if (cmd === 'list') {
     for (const m of await tenantPrograms()) {
       const p = m[TYPE];
@@ -78,7 +105,7 @@ async function main() {
     writeFileSync(file, JSON.stringify({ $schema: '../simulation-program.schema.json', ...mo[TYPE] }, null, 1) + '\n');
     console.log(`wrote ${file}`);
   } else {
-    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 17).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
+    console.log(readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 21).map(l => l.replace(/^\/\/ ?/, '')).join('\n'));
     process.exit(cmd ? 1 : 0);
   }
 }

@@ -72,3 +72,5 @@ validates in the terminal also validates in the widget. Change validation in one
   extension's `manifest.version`, re-tag it `latest`, and only then point Cockpit's
   `config.remotes` at `machine-twin-3d@<version>`. A tenant keeps at most 20 versions per extension.
 - `RigSimulator.mon` is deployed once per tenant as an EPL app; redeploying ends running simulations.
+- `node sim/program.mjs start <key> --device <id> [--minutes N] [--live]` / `stop --device <id>`
+  start and stop a simulation without the widget (it writes the same control event).

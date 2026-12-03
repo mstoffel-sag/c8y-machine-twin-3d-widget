@@ -14,6 +14,7 @@ deployed on the tenant) plays any valid program. A new machine never needs new E
 | `sim/simulation-program.schema.json` | JSON Schema: the contract. Read it before writing a program. |
 | `sim/program.mjs` | `validate`, `upload`, `list`, `pull` (Node 18+, no dependencies) |
 | `sim/programs/cartoner-c2155.json` | Example: indexing machine with segments, episodes, quality counters, noise |
+| `sim/programs/kr1410-pick-place.json` | Example: robot pick and place with joint keyframes, a step signal (vacuum) and a disturbance episode |
 
 ## Workflow
 
