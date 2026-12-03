@@ -1,0 +1,131 @@
+<div class="kr-widget">
+  <div class="kr-toolbar">
+    <div class="btn-group btn-group-sm" role="group" aria-label="Mode">
+      <button type="button" class="btn btn-default" [class.active]="mode() === 'live'" (click)="setMode('live')">
+        <i class="dlt-c8y-icon-rss"></i> Live
+      </button>
+      <button type="button" class="btn btn-default" [class.active]="mode() === 'replay'" (click)="setMode('replay')">
+        <i class="dlt-c8y-icon-history"></i> Replay
+      </button>
+    </div>
+
+    @if (mode() === 'replay') {
+      <select class="form-control input-sm kr-range" [ngModel]="rangeMinutes()" (ngModelChange)="setRange(+$event)" aria-label="Time range">
+        <option [ngValue]="5">Last 5 min</option>
+        <option [ngValue]="15">Last 15 min</option>
+        <option [ngValue]="60">Last hour</option>
+        <option [ngValue]="360">Last 6 hours</option>
+        <option [ngValue]="1440">Last 24 hours</option>
+      </select>
+      <button type="button" class="btn btn-default btn-sm" (click)="loadHistory()" title="Reload">
+        <i class="dlt-c8y-icon-refresh"></i>
+      </button>
+    }
+
+    @if (simControlId()) {
+      <button
+        type="button"
+        class="btn btn-sm"
+        [class.btn-default]="!simRunning()"
+        [class.btn-danger]="simRunning()"
+        [disabled]="simBusy()"
+        (click)="toggleSimulation()"
+        [title]="simRunning() ? 'Stop the cycle simulator' : 'Run the cycle simulator on the platform for ' + cfg().simulationMinutes + ' min. Everyone viewing this widget sees it.'"
+      >
+        <i [class]="simRunning() ? 'dlt-c8y-icon-stop' : 'dlt-c8y-icon-play'"></i>
+        {{ simRunning() ? 'Stop simulation' : 'Simulate' }}
+      </button>
+      @if (simRunning()) {
+        <span class="label label-warning" [title]="'Showing simulated data until ' + ((simulation()?.stopAt ?? 0) * 1000 | date: 'shortTime')">Simulated</span>
+      }
+      @if (simError()) {
+        <span class="text-danger small" [title]="simError()"><i class="dlt-c8y-icon-warning"></i></span>
+      }
+    }
+
+    <span class="kr-spacer"></span>
+
+    @switch (status()) {
+      @case ('loading') { <span class="text-muted small">Loading…</span> }
+      @case ('waiting') { <span class="text-muted small">No joint data yet</span> }
+      @case ('error') { <span class="text-danger small" [title]="errorText()">Error loading data</span> }
+      @case ('ok') {
+        @if (lastTime(); as t) {
+          <span class="small" [class.text-muted]="mode() === 'replay'">
+            @if (mode() === 'live') { <span class="kr-dot"></span> }
+            {{ t | date: 'mediumTime' }}
+          </span>
+        }
+      }
+    }
+    @if (viewMessage()) {
+      <span class="small" [class.text-danger]="viewMessage() !== 'View saved'" [class.text-success]="viewMessage() === 'View saved'">{{ viewMessage() }}</span>
+    }
+    @if (viewChanged()) {
+      <button type="button" class="btn btn-link btn-sm" (click)="saveView()" [disabled]="viewSaving()"
+        title="Save this view: everyone opening the dashboard starts here">
+        <i class="dlt-c8y-icon-save"></i>
+      </button>
+    }
+    <button type="button" class="btn btn-link btn-sm" (click)="resetView()" title="Back to the saved view, or fit the model">
+      <i class="dlt-c8y-icon-expand"></i>
+    </button>
+  </div>
+
+  <div class="kr-body">
+    <div #canvasHost class="kr-canvas"></div>
+
+    @if (modelError()) {
+      <div class="kr-empty">
+        <p class="text-danger">Could not load the 3D model: {{ modelError() }}</p>
+      </div>
+    } @else if (modelLoading()) {
+      <div class="kr-empty">
+        <p class="text-muted">Loading 3D model…</p>
+      </div>
+    } @else if (!hasSources()) {
+      <div class="kr-empty">
+        <p class="text-muted">Pick the joint data points in the widget configuration.</p>
+      </div>
+    }
+
+    @if (cfg().showValues) {
+      <table class="kr-joints table table-condensed" aria-label="Joint angles">
+        <tbody>
+          @for (v of readout(); track $index) {
+            <tr [title]="sourceTitles()[$index]" [class.text-muted]="!sources()[$index]">
+              <th scope="row">{{ jointNames()[$index] || 'J' + ($index + 1) }}</th>
+              <td class="text-right">{{ sources()[$index] ? (v | number: '1.1-1') + (jointUnits()[$index] ?? '°') : '–' }}</td>
+            </tr>
+          }
+        </tbody>
+      </table>
+    }
+  </div>
+
+  @if (mode() === 'replay' && hasHistory()) {
+    <div class="kr-player">
+      <button type="button" class="btn btn-primary btn-sm" (click)="togglePlay()" [attr.aria-label]="playing() ? 'Pause' : 'Play'">
+        <i [class]="playing() ? 'dlt-c8y-icon-pause' : 'dlt-c8y-icon-play'"></i>
+      </button>
+      <input
+        type="range"
+        class="kr-slider"
+        min="0"
+        [max]="historySpan()"
+        step="10"
+        [ngModel]="cursor()"
+        (ngModelChange)="onScrub($event)"
+        aria-label="Replay position"
+      />
+      <select class="form-control input-sm kr-speed" [ngModel]="speed()" (ngModelChange)="speed.set(+$event)" aria-label="Playback speed">
+        <option [ngValue]="0.5">0.5×</option>
+        <option [ngValue]="1">1×</option>
+        <option [ngValue]="2">2×</option>
+        <option [ngValue]="5">5×</option>
+        <option [ngValue]="20">20×</option>
+      </select>
+      <span class="small text-muted kr-time">{{ cursorTime() | date: 'medium' }}</span>
+    </div>
+  }
+</div>

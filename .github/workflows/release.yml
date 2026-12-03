@@ -1,0 +1,68 @@
+name: Build and release
+
+# Every push and pull request: type-check, validate the example documents, build the plugin zip.
+# A tag "v<version>" (matching package.json) also publishes a GitHub release with the zip and the
+# RigSimulator EPL app attached.
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Check that the tag matches package.json
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="v$(node -p "require('./package.json').version")"
+          if [ "$version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match package.json version $version"
+            exit 1
+          fi
+
+      - run: npm ci
+
+      - name: Type-check
+        run: npx tsc -p tsconfig.app.json --noEmit
+
+      - name: Validate example scenes, rigs and programs
+        run: |
+          for scene in cad/*.scene.json; do node cad/scene.mjs validate "$scene"; done
+          for rig in cad/*.rig.json; do
+            model="${rig%.rig.json}.glb"
+            if [ -f "$model" ]; then node cad/rig.mjs validate "$rig" --model "$model"; else node cad/rig.mjs validate "$rig"; fi
+          done
+          node sim/program.mjs validate sim/programs/*.json
+
+      - name: Build the plugin
+        run: npm run build
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: machine-twin-3d
+          path: |
+            dist/machine-twin-3d.zip
+            sim/RigSimulator.mon
+
+      - name: Publish the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            dist/machine-twin-3d.zip sim/RigSimulator.mon \
+            --title "Machine Twin 3D $GITHUB_REF_NAME" \
+            --generate-notes

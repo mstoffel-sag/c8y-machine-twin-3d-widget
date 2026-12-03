@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/c8y-robot-widget/cad/scene.schema.json",
+  "title": "Scene",
+  "description": "A schematic 3D model built from boxes and cylinders, for machines that have no CAD data. cad/scene.mjs turns it into a GLB with one named node per entry of 'nodes', which a rig (cad/rig.schema.json) then moves by node-name prefix. Coordinates in mm, Z up, as in CAD. Check and build with: node cad/scene.mjs build <scene.json> -o <model.glb>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "nodes"],
+  "properties": {
+    "$schema": { "type": "string", "description": "Editor hint only." },
+    "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "description": { "type": "string", "maxLength": 4000, "description": "What the model shows, what it is based on (photos, drawings, catalog figures) and what is assumed. Stored in the GLB." },
+    "nodes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2000,
+      "description": "One GLB node each. Name nodes so a rig can select them by prefix: e.g. 'f_' for fixed parts and 'm_<mechanism>_' for each moving mechanism.",
+      "items": { "$ref": "#/$defs/node" }
+    }
+  },
+  "$defs": {
+    "vec3": { "type": "array", "minItems": 3, "maxItems": 3, "items": { "type": "number" } },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "color", "shapes"],
+      "properties": {
+        "name": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,99}$", "description": "Unique. Rigs match parts by name prefix." },
+        "color": { "type": "string", "pattern": "^#[0-9a-fA-F]{6}$", "description": "#rrggbb." },
+        "opacity": { "type": "number", "minimum": 0.05, "maximum": 1, "description": "Below 1 renders see-through (glass, guards). Default 1." },
+        "shapes": { "type": "array", "minItems": 1, "maxItems": 5000, "items": { "$ref": "#/$defs/shape" } }
+      }
+    },
+    "shape": {
+      "description": "A box or a cylinder, optionally rotated and then moved: point' = rotate(point) + at.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["box"],
+          "properties": {
+            "box": {
+              "type": "array",
+              "minItems": 6,
+              "maxItems": 6,
+              "items": { "type": "number" },
+              "description": "[x0, x1, y0, y1, z0, z1] in mm (before rotate and at)."
+            },
+            "rotate": { "$ref": "#/$defs/rotate" },
+            "at": { "$ref": "#/$defs/vec3", "description": "Moved by this after rotating. Default [0, 0, 0]." }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["cylinder"],
+          "properties": {
+            "cylinder": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["axis", "center", "radius", "from", "to"],
+              "properties": {
+                "axis": { "enum": ["x", "y", "z"], "description": "The cylinder runs along this axis." },
+                "center": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 2,
+                  "items": { "type": "number" },
+                  "description": "Position on the other two axes, in x, y, z order (axis z: [x, y]; y: [x, z]; x: [y, z])."
+                },
+                "radius": { "type": "number", "exclusiveMinimum": 0 },
+                "from": { "type": "number", "description": "Start along the axis." },
+                "to": { "type": "number", "description": "End along the axis." },
+                "segments": { "type": "integer", "minimum": 3, "maximum": 96, "description": "Default 24." }
+              }
+            },
+            "rotate": { "$ref": "#/$defs/rotate" },
+            "at": { "$ref": "#/$defs/vec3" }
+          }
+        }
+      ]
+    },
+    "rotate": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number" },
+      "description": "Degrees about x, then y, then z, around the origin (right-hand rule). Build a part around the origin, rotate it, then place it with 'at'."
+    }
+  }
+}

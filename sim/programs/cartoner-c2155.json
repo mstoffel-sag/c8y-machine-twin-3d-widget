@@ -1,0 +1,245 @@
+{
+ "$schema": "../simulation-program.schema.json",
+ "key": "cartoner-c2155",
+ "name": "Cartoner C 2155 (schematic), 3 s cycle",
+ "description": "Schematic intermittent cartoner in the class of the Uhlmann C 2155 (not manufacturer data). Each cycle both chains index one 140 mm pitch, then the pusher moves the product into its carton and the closer tucks a flap. Real machines run up to 150 cartons/min (0.4 s); this runs 3 s per cycle so a dashboard can follow it. Production and process values are invented but plausible; every 4 to 12 minutes the feeder vacuum weakens for up to 90 s and rejects rise. Feeds the \"Cartoner C 2155 (schematic)\" rig preset.",
+ "cycle": 3,
+ "episodes": [
+  {
+   "name": "weak_vacuum",
+   "first": [
+    120,
+    420
+   ],
+   "every": [
+    240,
+    720
+   ],
+   "duration": [
+    45,
+    90
+   ]
+  }
+ ],
+ "quality": {
+  "rejectP": 0.004,
+  "during": {
+   "weak_vacuum": 0.12
+  },
+  "window": 300
+ },
+ "groups": [
+  {
+   "type": "c8y_CartonerAxes",
+   "fragment": "c8y_CartonerAxes",
+   "every": 0.2,
+   "series": [
+    {
+     "name": "ProductChain",
+     "unit": "mm",
+     "decimals": 2,
+     "segments": [
+      [
+       0,
+       0.5,
+       0,
+       140
+      ]
+     ],
+     "initial": 0,
+     "wraps": "period"
+    },
+    {
+     "name": "ProductTransfer",
+     "unit": "mm",
+     "decimals": 2,
+     "segments": [
+      [
+       0.55,
+       0.75,
+       0,
+       210
+      ]
+     ],
+     "initial": 0,
+     "wraps": "handover"
+    },
+    {
+     "name": "Pusher",
+     "unit": "mm",
+     "decimals": 2,
+     "segments": [
+      [
+       0.55,
+       0.75,
+       0,
+       210
+      ],
+      [
+       0.75,
+       0.95,
+       210,
+       0
+      ]
+     ],
+     "initial": 0
+    },
+    {
+     "name": "CartonChain",
+     "unit": "mm",
+     "decimals": 2,
+     "segments": [
+      [
+       0,
+       0.5,
+       0,
+       140
+      ]
+     ],
+     "initial": 0,
+     "wraps": "period"
+    },
+    {
+     "name": "LeafletFeeder",
+     "unit": "deg",
+     "decimals": 2,
+     "segments": [
+      [
+       0,
+       1,
+       0,
+       90,
+       false
+      ]
+     ],
+     "initial": 0,
+     "wraps": "period"
+    },
+    {
+     "name": "FlapCloser",
+     "unit": "deg",
+     "decimals": 2,
+     "segments": [
+      [
+       0.55,
+       0.72,
+       0,
+       110
+      ],
+      [
+       0.72,
+       0.92,
+       110,
+       0
+      ]
+     ],
+     "initial": 0
+    },
+    {
+     "name": "Outfeed",
+     "unit": "mm",
+     "decimals": 2,
+     "segments": [
+      [
+       0,
+       1,
+       0,
+       140,
+       false
+      ]
+     ],
+     "initial": 0,
+     "wraps": "period"
+    },
+    {
+     "name": "CartonFeeder",
+     "unit": "deg",
+     "decimals": 2,
+     "segments": [
+      [
+       0,
+       1,
+       0,
+       120,
+       false
+      ]
+     ],
+     "initial": 0,
+     "wraps": "period"
+    }
+   ]
+  },
+  {
+   "type": "c8y_CartonerProduction",
+   "fragment": "c8y_CartonerProduction",
+   "every": 5,
+   "series": [
+    {
+     "name": "speed",
+     "unit": "cartons/min",
+     "decimals": 1,
+     "metric": "rate"
+    },
+    {
+     "name": "good",
+     "unit": "cartons",
+     "metric": "good"
+    },
+    {
+     "name": "rejected",
+     "unit": "cartons",
+     "metric": "rejected"
+    },
+    {
+     "name": "rejectRate",
+     "unit": "%",
+     "decimals": 2,
+     "metric": "rejectRate"
+    }
+   ]
+  },
+  {
+   "type": "c8y_CartonerProcess",
+   "fragment": "c8y_CartonerProcess",
+   "every": 5,
+   "series": [
+    {
+     "name": "hotmeltTemp",
+     "unit": "°C",
+     "decimals": 1,
+     "noise": {
+      "mean": 160,
+      "amp": 0.8,
+      "relax": 0.15
+     }
+    },
+    {
+     "name": "vacuum",
+     "unit": "mbar",
+     "decimals": 0,
+     "noise": {
+      "mean": -700,
+      "amp": 6,
+      "relax": 0.4,
+      "during": {
+       "weak_vacuum": -560
+      }
+     }
+    },
+    {
+     "name": "drivePower",
+     "unit": "kW",
+     "decimals": 2,
+     "noise": {
+      "mean": 1.9,
+      "amp": 0.08,
+      "relax": 1,
+      "during": {
+       "weak_vacuum": 2.05
+      }
+     }
+    }
+   ]
+  }
+ ]
+}

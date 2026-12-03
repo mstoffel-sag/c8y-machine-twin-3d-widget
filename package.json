@@ -1,0 +1,60 @@
+{
+  "name": "machine-twin-3d",
+  "version": "2.0.2",
+  "scripts": {
+    "ng": "ng",
+    "start": "ng serve --shell cockpit",
+    "build": "ng build",
+    "watch": "ng build --watch --configuration development",
+    "test": "ng test",
+    "deploy": "ng deploy",
+    "program": "node sim/program.mjs"
+  },
+  "private": true,
+  "packageManager": "npm@11.20.0",
+  "dependencies": {
+    "@angular/animations": "^22.2.4",
+    "@angular/cdk": "^22.2.5",
+    "@angular/common": "^22.3.0",
+    "@angular/compiler": "^22.3.0",
+    "@angular/core": "^22.3.0",
+    "@angular/forms": "^22.3.0",
+    "@angular/platform-browser": "^22.3.0",
+    "@angular/router": "^22.3.0",
+    "@angular/upgrade": "^22.2.4",
+    "@c8y/bootstrap": "1025.15.6",
+    "@c8y/client": "1025.15.6",
+    "@c8y/html-repo": "1025.15.6",
+    "@c8y/ng1-modules": "1025.15.6",
+    "@c8y/ngx-components": "1025.15.6",
+    "@c8y/style": "1025.15.6",
+    "angular": "1.8.3",
+    "css-vars-ponyfill": "^2.4.9",
+    "gridstack": "^12.4.2",
+    "monaco-editor": "~0.58.0",
+    "ngx-bootstrap": "22.0.0",
+    "rxjs": "7.8.2",
+    "three": "^0.181.0",
+    "tslib": "^2.3.0",
+    "zone.js": "~0.15.1"
+  },
+  "devDependencies": {
+    "@angular/build": "^22.3.0",
+    "@angular/cli": "^22.3.0",
+    "@angular/compiler-cli": "^22.3.0",
+    "@c8y/devkit": "1025.15.6",
+    "@c8y/options": "1025.15.6",
+    "@types/three": "^0.181.0",
+    "less": "^4.2.0",
+    "prettier": "^3.8.1",
+    "typescript": "~6.0.2"
+  },
+  "description": "Cumulocity widget plugin: Machine Twin 3D moves a 3D model (GLB) of any machine or robot with measurements, live, as replay and from simulation programs.",
+  "author": "Cumulocity",
+  "license": "Apache-2.0",
+  "keywords": [
+    "Cumulocity",
+    "Plugin",
+    "Widget"
+  ]
+}

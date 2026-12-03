@@ -1,0 +1,168 @@
+{
+  "$schema": "./rig.schema.json",
+  "name": "Cartoner C 2155 (schematic)",
+  "unit": 0.001,
+  "up": "z",
+  "joints": [
+    {
+      "name": "ProductChain",
+      "type": "linear",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "pivot": [
+        0,
+        -340,
+        908
+      ],
+      "parts": [
+        "m_pchain_"
+      ],
+      "parent": "base",
+      "period": 140
+    },
+    {
+      "name": "ProductTransfer",
+      "type": "linear",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "pivot": [
+        1470,
+        -340,
+        950
+      ],
+      "parts": [
+        "m_ptrans_"
+      ],
+      "parent": "ProductChain",
+      "snap": 150,
+      "min": 0,
+      "max": 210
+    },
+    {
+      "name": "Pusher",
+      "type": "linear",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "pivot": [
+        1610,
+        -500,
+        950
+      ],
+      "parts": [
+        "m_pusher_"
+      ],
+      "parent": "base",
+      "min": 0,
+      "max": 210
+    },
+    {
+      "name": "CartonChain",
+      "type": "linear",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "pivot": [
+        0,
+        -140,
+        908
+      ],
+      "parts": [
+        "m_cchain_"
+      ],
+      "parent": "base",
+      "period": 140
+    },
+    {
+      "name": "LeafletFeeder",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "pivot": [
+        1190,
+        -340,
+        1130
+      ],
+      "parts": [
+        "m_leaflet_"
+      ],
+      "parent": "base",
+      "sign": -1,
+      "period": 90
+    },
+    {
+      "name": "FlapCloser",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "pivot": [
+        2170,
+        -300,
+        1100
+      ],
+      "parts": [
+        "m_closer_"
+      ],
+      "parent": "base",
+      "sign": -1,
+      "min": 0,
+      "max": 120
+    },
+    {
+      "name": "Outfeed",
+      "type": "linear",
+      "axis": [
+        1,
+        0,
+        0
+      ],
+      "pivot": [
+        0,
+        -140,
+        905
+      ],
+      "parts": [
+        "m_outfeed_"
+      ],
+      "parent": "base",
+      "period": 140
+    },
+    {
+      "name": "CartonFeeder",
+      "axis": [
+        0,
+        1,
+        0
+      ],
+      "pivot": [
+        630,
+        -140,
+        1200
+      ],
+      "parts": [
+        "m_feeder_"
+      ],
+      "parent": "base",
+      "period": 120
+    }
+  ],
+  "tcp": [
+    630,
+    -140,
+    1026
+  ]
+}

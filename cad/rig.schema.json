@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/c8y-robot-widget/cad/rig.schema.json",
+  "title": "Rig",
+  "description": "Says how the parts of a CAD model (GLB) move for the Machine Twin 3D widget. All coordinates are in model units, in the model's frame with every joint at 0. Each joint moves the model nodes whose names start with one of its 'parts' prefixes, about (rotary) or along (linear) its axis. Joints form a serial chain unless 'parent' says otherwise. Stored in the tenant's rig library as a managed object of type c8y_RigDefinition. Check with: node cad/rig.mjs validate <rig.json> --model <model.glb>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["joints"],
+  "properties": {
+    "$schema": { "type": "string", "description": "Editor hint only; removed on upload." },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Shown in the rig library; rigs are identified by name there. Required to store the rig in the library."
+    },
+    "description": { "type": "string", "maxLength": 2000, "description": "What the rig is for, which model it fits, what is assumed. Not used by the widget." },
+    "unit": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "description": "Meters per model unit: 0.001 for models in mm (CAD, step2glb), 1 for models in m (glTF, urdf2rig). Default 0.001."
+    },
+    "up": { "enum": ["y", "z"], "description": "The model axis that points up: 'z' for most CAD exports (default), 'y' for most glTF files." },
+    "base": {
+      "type": "array",
+      "maxItems": 500,
+      "items": { "$ref": "#/$defs/prefix" },
+      "description": "Node-name prefixes of parts that never move. Optional: parts no joint names stay fixed anyway."
+    },
+    "joints": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "description": "In data point order: the widget's first data point drives the first joint, and so on.",
+      "items": { "$ref": "#/$defs/joint" }
+    },
+    "tcp": { "$ref": "#/$defs/vec3", "description": "Point (model units, zero pose) on the last joint whose path is drawn, e.g. the tool tip." },
+    "colors": {
+      "type": "object",
+      "description": "Part colors: node-name fragment -> CSS color. A key matches every part whose name contains it (case-insensitive); the longest matching key wins. Parts without a match keep the model's color.",
+      "propertyNames": { "type": "string", "minLength": 1 },
+      "additionalProperties": { "$ref": "#/$defs/color" }
+    },
+    "metal": {
+      "type": "array",
+      "maxItems": 200,
+      "items": { "type": "string", "minLength": 1 },
+      "description": "Node-name fragments of bare-metal parts (aluminium profiles, machined plates, stainless steel), rendered metallic. Matched like 'colors'."
+    }
+  },
+  "$defs": {
+    "prefix": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "vec3": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 3,
+      "items": { "type": "number" },
+      "description": "[x, y, z] in model units."
+    },
+    "color": {
+      "type": "string",
+      "pattern": "^(#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})|(rgb|hsl)a?\\(.*\\)|[a-zA-Z]+)$",
+      "description": "#rgb, #rrggbb, rgb(...), hsl(...) or a CSS color name."
+    },
+    "joint": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "axis", "pivot", "parts"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "pattern": "^[A-Za-z][A-Za-z0-9_-]{0,63}$",
+          "description": "Shown in the widget's value table; other joints refer to it in 'parent'. Unique."
+        },
+        "type": {
+          "enum": ["rotary", "linear"],
+          "description": "rotary (default): the value is an angle about 'axis' through 'pivot', in degrees. linear: the value moves the parts along 'axis', in measured units (e.g. mm)."
+        },
+        "axis": { "$ref": "#/$defs/vec3", "description": "Rotation axis, or travel direction for linear joints. Any length but not zero. Positive values rotate counter-clockwise looking against the axis (right-hand rule)." },
+        "pivot": { "$ref": "#/$defs/vec3", "description": "Any point on the rotation axis (linear joints: any point on the moving part)." },
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 500,
+          "items": { "$ref": "#/$defs/prefix" },
+          "description": "Node-name prefixes of the parts this joint moves directly. Joints riding on it carry their own parts along. A part is claimed by the first rule (base, then joints in order) that matches it."
+        },
+        "parent": {
+          "type": "string",
+          "description": "What the joint rides on: 'base' or the name of an earlier joint. Default: the previous joint (serial chain, like a robot arm); the first joint rides on the base. Machines with independent stations set 'base' per joint."
+        },
+        "sign": { "type": "number", "description": "Multiplies the measured value, e.g. -1 when the machine counts the other way. Default 1." },
+        "offset": { "type": "number", "description": "Added after the sign, in measured units. Default 0." },
+        "scale": {
+          "type": "number",
+          "description": "Converts the value after sign, offset and limits. Linear: model units per measured unit (1 for mm on a mm model). Rotary: degrees per measured unit (57.29578 for radians). Default 1."
+        },
+        "min": { "type": "number", "description": "Lower limit of the value after sign and offset." },
+        "max": { "type": "number", "description": "Upper limit of the value after sign and offset." },
+        "period": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "For repeating motion whose parts look the same after one period (chain pitch, 120 for a rotor with 3 identical arms). Shown modulo the period in (0, period]; easing always moves forward across the wrap. A sample may move at most half a period."
+        },
+        "snap": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "A change larger than this is applied at once instead of eased: for a part that is handed over and reappears at its start. Pick it between the largest normal step per sample and the jump."
+        }
+      }
+    }
+  }
+}

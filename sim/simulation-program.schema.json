@@ -1,0 +1,404 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/c8y-robot-widget/sim/simulation-program.schema.json",
+  "title": "Simulation program",
+  "description": "A machine simulation played by the generic RigSimulator EPL app (sim/RigSimulator.mon). The program repeats one machine cycle and sends measurement groups at fixed intervals. Stored in the Cumulocity inventory as a managed object of type c8y_SimulationProgram (the program is its fragment of the same name). Check with: node sim/program.mjs validate <file>.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "key",
+    "name",
+    "cycle",
+    "groups"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "Editor hint only; removed on upload."
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{1,62}$",
+      "description": "Unique id on the tenant. The widget and the control event name the program by it. Lowercase, digits, dashes."
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 120,
+      "description": "Shown in the widget's program picker."
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "What the program simulates, for people. Not used by the player."
+    },
+    "cycle": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 3600,
+      "description": "Length of one machine cycle in seconds. Keyframe times run from 0 to cycle; segment phases from 0 to 1 of it."
+    },
+    "episodes": {
+      "type": "array",
+      "maxItems": 10,
+      "description": "Disturbances that come and go at random, e.g. weak vacuum or a jam. Noise signals and the reject probability can change while one is active.",
+      "items": {
+        "$ref": "#/$defs/episode"
+      }
+    },
+    "quality": {
+      "$ref": "#/$defs/quality"
+    },
+    "groups": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "description": "Each group becomes one measurement (one type and fragment) sent every 'every' seconds.",
+      "items": {
+        "$ref": "#/$defs/group"
+      }
+    }
+  },
+  "$defs": {
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z][A-Za-z0-9_]{0,63}$"
+    },
+    "range": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 2,
+      "items": {
+        "type": "number",
+        "minimum": 0
+      },
+      "description": "Seconds: [fixed] or [min, max] for a random value in between."
+    },
+    "episode": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "every",
+        "duration"
+      ],
+      "properties": {
+        "name": {
+          "$ref": "#/$defs/name"
+        },
+        "first": {
+          "$ref": "#/$defs/range",
+          "description": "Seconds after the start until the first occurrence. Default 0."
+        },
+        "every": {
+          "$ref": "#/$defs/range",
+          "description": "Seconds from the end of one occurrence to the start of the next."
+        },
+        "duration": {
+          "$ref": "#/$defs/range",
+          "description": "How long one occurrence lasts, in seconds."
+        }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "rejectP"
+      ],
+      "description": "One good/reject draw per finished cycle. Needed by 'metric' series.",
+      "properties": {
+        "rejectP": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "Reject probability per cycle."
+        },
+        "during": {
+          "$ref": "#/$defs/episodeValues",
+          "description": "Reject probability while an episode is active."
+        },
+        "window": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 86400,
+          "description": "Seconds of history for 'rate' and 'rejectRate'. Default 300."
+        }
+      }
+    },
+    "episodeValues": {
+      "type": "object",
+      "propertyNames": {
+        "$ref": "#/$defs/name"
+      },
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "group": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "type",
+        "fragment",
+        "every",
+        "series"
+      ],
+      "properties": {
+        "type": {
+          "$ref": "#/$defs/name",
+          "description": "Measurement type."
+        },
+        "fragment": {
+          "$ref": "#/$defs/name",
+          "description": "Measurement fragment; the widget's data points use fragment and series."
+        },
+        "every": {
+          "type": "number",
+          "minimum": 0.1,
+          "maximum": 3600,
+          "description": "Seconds between two measurements of this group."
+        },
+        "series": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "$ref": "#/$defs/series"
+          }
+        }
+      }
+    },
+    "series": {
+      "description": "One value of the measurement. Exactly one of keyframes, segments, noise or metric.",
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "keyframes"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "unit": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "keyframes": {
+              "$ref": "#/$defs/keyframes"
+            },
+            "wraps": {
+              "enum": [
+                "period",
+                "handover"
+              ],
+              "description": "The value intentionally jumps back when the cycle restarts. \"period\": a repeating motion (chain pitch, rotor with identical arms); give the rig joint \"period\" = the jump. \"handover\": a part that is handed on and reappears at its start (e.g. a product pushed into a carton); give the rig joint a \"snap\" between the largest step per send and the jump. Silences the validator's jump warning and checks the step size instead."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "segments"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "unit": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "segments": {
+              "type": "array",
+              "minItems": 1,
+              "maxItems": 100,
+              "description": "Moves over the cycle phase: [p0, p1, from, to] or [p0, p1, from, to, ease]. The value holds between moves. Phase 0 counts as the end of the previous cycle (phase 1).",
+              "items": {
+                "$ref": "#/$defs/segment"
+              }
+            },
+            "initial": {
+              "type": "number",
+              "description": "Value before the first move. Default 0."
+            },
+            "wraps": {
+              "enum": [
+                "period",
+                "handover"
+              ],
+              "description": "The value intentionally jumps back when the cycle restarts. \"period\": a repeating motion (chain pitch, rotor with identical arms); give the rig joint \"period\" = the jump. \"handover\": a part that is handed on and reappears at its start (e.g. a product pushed into a carton); give the rig joint a \"snap\" between the largest step per send and the jump. Silences the validator's jump warning and checks the step size instead."
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "noise"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "unit": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "noise": {
+              "$ref": "#/$defs/noise"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "name",
+            "metric"
+          ],
+          "properties": {
+            "name": {
+              "$ref": "#/$defs/name"
+            },
+            "unit": {
+              "type": "string",
+              "maxLength": 20
+            },
+            "decimals": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "metric": {
+              "enum": [
+                "good",
+                "rejected",
+                "rejectRate",
+                "rate"
+              ],
+              "description": "good/rejected: counters since the start. rejectRate: % rejected in the window. rate: cycles per minute in the window."
+            }
+          }
+        }
+      ]
+    },
+    "keyframes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "t",
+        "v"
+      ],
+      "description": "Value at cycle times t (seconds, ascending, 0..cycle), interpolated in between.",
+      "properties": {
+        "t": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2000,
+          "items": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "v": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 2000,
+          "items": {
+            "type": "number"
+          }
+        },
+        "ease": {
+          "type": "array",
+          "maxItems": 2000,
+          "items": {
+            "type": "boolean"
+          },
+          "description": "ease[k]: smooth the move into frame k (default true). Same length as t."
+        },
+        "step": {
+          "type": "boolean",
+          "description": "Hold each value until the next frame (for on/off signals). Default false."
+        }
+      }
+    },
+    "segment": {
+      "type": "array",
+      "minItems": 4,
+      "maxItems": 5,
+      "prefixItems": [
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": "number"
+        },
+        {
+          "type": [
+            "boolean",
+            "number"
+          ]
+        }
+      ]
+    },
+    "noise": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mean"
+      ],
+      "description": "Random walk: value += (target - value) * relax + random(-amp, amp), once per send. target is mean, or the episode's value while it is active.",
+      "properties": {
+        "mean": {
+          "type": "number"
+        },
+        "amp": {
+          "type": "number",
+          "minimum": 0,
+          "description": "Default 0."
+        },
+        "relax": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "maximum": 1,
+          "description": "1 = no memory (mean + noise); small = slow drift. Default 1."
+        },
+        "during": {
+          "$ref": "#/$defs/episodeValues"
+        }
+      }
+    }
+  }
+}

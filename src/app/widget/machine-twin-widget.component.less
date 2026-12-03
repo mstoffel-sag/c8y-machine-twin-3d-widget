@@ -1,0 +1,113 @@
+:host {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  width: 100%;
+}
+
+.kr-widget {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  height: 100%;
+  min-height: 240px;
+}
+
+.kr-toolbar,
+.kr-player {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  padding: 4px 8px;
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.kr-player {
+  border-top: 1px solid var(--c8y-root-component-border-color, #e5e5e5);
+}
+
+.kr-spacer {
+  flex: 1 1 auto;
+}
+
+.kr-range {
+  width: auto;
+}
+
+.kr-speed {
+  width: 70px;
+}
+
+.kr-slider {
+  flex: 1 1 auto;
+  min-width: 80px;
+  accent-color: var(--c8y-brand-primary);
+}
+
+.kr-time {
+  white-space: nowrap;
+}
+
+.kr-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: var(--c8y-palette-status-success, #08b40c);
+  animation: kr-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes kr-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+.kr-body {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.kr-canvas {
+  position: absolute;
+  inset: 0;
+
+  ::ng-deep canvas {
+    display: block;
+    width: 100% !important;
+    height: 100% !important;
+    cursor: grab;
+  }
+}
+
+.kr-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  pointer-events: none;
+}
+
+.kr-joints {
+  position: absolute;
+  top: 4px;
+  right: 8px;
+  width: auto;
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  background: var(--c8y-root-component-background-default, rgba(255, 255, 255, 0.85));
+  opacity: 0.9;
+
+  th,
+  td {
+    padding: 1px 6px !important;
+    border: 0 !important;
+    font-size: 12px;
+  }
+}

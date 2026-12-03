@@ -1,0 +1,490 @@
+/**
+ * RigSimulator: plays simulation programs as measurements, so a dashboard can show a machine
+ * moving (and its process values) while the real one is off. Generic: the machine is described
+ * by a program document in the inventory (type "c8y_SimulationProgram"; format: sim/simulation-program.schema.json,
+ * check and upload with sim/program.mjs), so a new machine needs a new program, never a change to this app.
+ *
+ * Control: events of type "c8y_SimulationControl" on a device, with the fragment
+ *   "c8y_SimulationControl": {"running": true, "stopAt": <epoch seconds>, "program": "<key>", ...}
+ * The latest such event per device counts: while it says running and stopAt has not passed, the
+ * device gets the program's measurements. Events without a program are ignored (and logged).
+ * The Machine Twin 3D widget's Simulate button creates these events, and they double as a log of
+ * who ran a simulation when.
+ * With "transient": true the measurements are sent in TRANSIENT processing mode: realtime
+ * subscribers (dashboards) get them, nothing is stored. That is how it runs on a real machine's
+ * own device. Every simulated measurement carries "c8y_Simulated": {"program": "<key>"}.
+ * The program is read at each start, so edits apply from the next start. An Apama-ctrl restart
+ * ends all running simulations (no resume).
+ */
+using com.apama.cumulocity.Event;
+using com.apama.cumulocity.FindManagedObject;
+using com.apama.cumulocity.FindManagedObjectResponse;
+using com.apama.cumulocity.FindManagedObjectResponseAck;
+using com.apama.cumulocity.ManagedObject;
+using com.apama.cumulocity.Measurement;
+using com.apama.cumulocity.MeasurementValue;
+using com.apama.cumulocity.Util;
+using com.apama.util.AnyExtractor;
+
+/** One measured value of a program (kinds: sim/simulation-program.schema.json). */
+event SimSeries {
+	string name;
+	string unit;
+	integer decimals;
+	string kind;                      // keyframes | segments | noise | metric
+	sequence<float> t;                // keyframes
+	sequence<float> v;
+	sequence<boolean> ease;
+	boolean step;
+	sequence<sequence<float> > seg;   // segments: p0, p1, from, to
+	sequence<boolean> segEase;
+	float initial;
+	float mean;                       // noise
+	float amp;
+	float relax;
+	dictionary<string, float> during;
+	string metric;                    // metric
+}
+
+event SimGroup {
+	string type;
+	string fragment;
+	float every;
+	sequence<SimSeries> series;
+}
+
+event SimEpisode {
+	string name;
+	sequence<float> first;
+	sequence<float> every;
+	sequence<float> duration;
+}
+
+event SimProgram {
+	string key;
+	float cycle;
+	sequence<SimGroup> groups;
+	sequence<SimEpisode> episodes;
+	boolean hasQuality;
+	float rejectP;
+	dictionary<string, float> rejectDuring;
+	float windowSec;
+}
+
+/** State of one running simulation (one per device). */
+event SimRun {
+	SimProgram p;
+	float startedAt;
+	float stopAt;
+	boolean liveOnly;
+	sequence<float> nextEmit;
+	dictionary<string, float> noise;
+	dictionary<string, float> episodeStart;
+	dictionary<string, float> episodeEnd;
+	integer cycles;
+	integer good;
+	integer rejected;
+	sequence<float> histT;
+	sequence<boolean> histBad;
+}
+
+monitor RigSimulator {
+	constant string CONTROL_TYPE := "c8y_SimulationControl";
+	constant string CONTROL := "c8y_SimulationControl";
+	constant string PROGRAM_TYPE := "c8y_SimulationProgram";
+	/** Never run longer than this per start, whatever stopAt says (seconds). */
+	constant float MAX_RUN := 28800.0;
+	/** Fastest tick, so a mistyped program can't flood the tenant (seconds). */
+	constant float MIN_EVERY := 0.1;
+
+	dictionary<string, SimRun> runs;
+	dictionary<string, listener> tickers;
+	/** Latest start request per device; a slower program lookup for an older one is dropped. */
+	dictionary<string, integer> pending;
+
+	action onload() {
+		monitor.subscribe(Event.SUBSCRIBE_CHANNEL);
+		monitor.subscribe(FindManagedObjectResponse.SUBSCRIBE_CHANNEL);
+		on all Event(type = CONTROL_TYPE) as e { apply(e); }
+	}
+
+	action apply(Event e) {
+		if not e.params.hasKey(CONTROL) { return; }
+		AnyExtractor ctl := AnyExtractor.create(e.params[CONTROL]);
+		boolean running := ctl.getBooleanOr("running", false);
+		float until := ctl.getFloatOr("stopAt", 0.0);
+		string key := ctl.getStringOr("program", "");
+		if running and key = "" {
+			log "RigSimulator: start event without a program for device " + e.source + ", ignored" at INFO;
+			return;
+		}
+		if running and until > currentTime {
+			if until > currentTime + MAX_RUN { until := currentTime + MAX_RUN; }
+			boolean liveOnly := ctl.getBooleanOr("transient", false);
+			// same program, same storage mode: only move the end; anything else restarts the run
+			if runs.hasKey(e.source) and runs[e.source].p.key = key and runs[e.source].liveOnly = liveOnly {
+				runs[e.source].stopAt := until;
+				return;
+			}
+			load(e.source, key, until, liveOnly);
+		} else {
+			if pending.hasKey(e.source) { pending.remove(e.source); }
+			stop(e.source, "");
+		}
+	}
+
+	/** Reads the program by key, then (re)starts the device's simulation with it. */
+	action load(string id, string key, float until, boolean isTransient) {
+		integer reqId := Util.generateReqId();
+		pending[id] := reqId;
+		sequence<SimProgram> found := new sequence<SimProgram>;
+		on all FindManagedObjectResponse(reqId = reqId) as r and not FindManagedObjectResponseAck(reqId = reqId) {
+			if r.managedObject.params.hasKey(PROGRAM_TYPE) {
+				AnyExtractor ax := AnyExtractor.create(r.managedObject.params[PROGRAM_TYPE]);
+				if ax.getStringOr("key", "") = key { found.append(parse(ax)); }
+			}
+		}
+		on FindManagedObjectResponseAck(reqId = reqId) as ack {
+			if pending.getOr(id, -1) != reqId { return; }   // superseded by a newer control event
+			pending.remove(id);
+			if ack.error {
+				log "RigSimulator: program lookup failed: " + ack.errorDetails at ERROR;
+				return;
+			}
+			if found.size() = 0 or found[0].groups.size() = 0 {
+				log "RigSimulator: no usable program \"" + key + "\" for device " + id at ERROR;
+				return;
+			}
+			stop(id, "");
+			start(id, found[0], until, isTransient);
+		}
+		FindManagedObject req := new FindManagedObject;
+		req.reqId := reqId;
+		req.params.add("type", PROGRAM_TYPE);
+		req.params.add("pageSize", "200");
+		send req to FindManagedObject.SEND_CHANNEL;
+	}
+
+	action start(string id, SimProgram p, float until, boolean isTransient) {
+		SimRun run := new SimRun;
+		run.p := p;
+		run.startedAt := currentTime;
+		run.stopAt := until;
+		run.liveOnly := isTransient;
+		float tick := 60.0;
+		SimGroup g;
+		for g in p.groups {
+			run.nextEmit.append(currentTime);
+			if g.every < tick { tick := g.every; }
+		}
+		SimEpisode ep;
+		for ep in p.episodes {
+			run.episodeStart[ep.name] := currentTime + between(ep.first);
+			run.episodeEnd[ep.name] := 0.0;
+		}
+		runs[id] := run;
+		tickers[id] := on all wait(tick) { step(id); }
+		log "RigSimulator: started \"" + p.key + "\" for device " + id + ", tick " + tick.toString() + " s" at INFO;
+	}
+
+	/** Ends a device's simulation; with a reason, also writes a stop event for the widgets. */
+	action stop(string id, string reason) {
+		if not runs.hasKey(id) { return; }
+		string key := runs[id].p.key;
+		tickers[id].quit();
+		tickers.remove(id);
+		runs.remove(id);
+		log "RigSimulator: stopped \"" + key + "\" for device " + id at INFO;
+		if reason != "" {
+			dictionary<string, any> params := {CONTROL: <any> {"running": <any> false, "program": <any> key, "stoppedBy": <any> reason}};
+			send Event("", CONTROL_TYPE, id, currentTime, "Simulation stopped: " + reason, params) to Event.SEND_CHANNEL;
+		}
+	}
+
+	action step(string id) {
+		SimRun run := runs[id];
+		if currentTime >= run.stopAt {
+			stop(id, "time limit");
+			return;
+		}
+		SimProgram p := run.p;
+		float u := currentTime - run.startedAt;
+		// phase in (0, 1]: the very start of a cycle counts as the end of the previous one
+		float phase := (u / p.cycle) - (u / p.cycle).floor().toFloat();
+		if phase <= 0.0 { phase := 1.0; }
+		float t := phase * p.cycle;
+
+		advanceEpisodes(run);
+		if p.hasQuality { countCycles(run, (u / p.cycle).floor()); }
+
+		integer i := 0;
+		while i < p.groups.size() {
+			if currentTime >= run.nextEmit[i] - 0.001 {
+				run.nextEmit[i] := run.nextEmit[i] + p.groups[i].every;
+				if run.nextEmit[i] < currentTime { run.nextEmit[i] := currentTime + p.groups[i].every; }
+				emitGroup(id, run, i, t, phase);
+			}
+			i := i + 1;
+		}
+	}
+
+	action emitGroup(string id, SimRun run, integer gi, float t, float phase) {
+		SimGroup g := run.p.groups[gi];
+		dictionary<string, MeasurementValue> values := new dictionary<string, MeasurementValue>;
+		SimSeries s;
+		for s in g.series {
+			float v := 0.0;
+			if s.kind = "keyframes" { v := keyframe(s, t); }
+			else if s.kind = "segments" { v := segment(s, phase); }
+			else if s.kind = "noise" { v := noise(run, gi.toString() + "/" + s.name, s); }
+			else if s.kind = "metric" { v := metric(run, s.metric); }
+			if s.decimals >= 0 {
+				float f := (10.0).pow(s.decimals.toFloat());
+				v := (v * f).round().toFloat() / f;
+			}
+			if v.isFinite() { values.add(s.name, MeasurementValue(v, s.unit, new dictionary<string, any>)); }
+		}
+		if values.size() = 0 { return; }
+		dictionary<string, any> params := {"c8y_Simulated": <any> {"program": <any> run.p.key}};
+		Measurement m := Measurement("", g.type, id, currentTime, {g.fragment: values}, params);
+		if run.liveOnly {
+			send m.withChannelResponse(Util.generateReqId(), {"X-Cumulocity-Processing-Mode": "TRANSIENT"}) to Measurement.SEND_CHANNEL;
+		} else {
+			send m to Measurement.SEND_CHANNEL;
+		}
+	}
+
+	// ----------------------------------------------------------------- signal kinds
+
+	action keyframe(SimSeries s, float t) returns float {
+		integer n := s.t.size();
+		if n = 0 or s.v.size() != n { return 0.0; }
+		if n = 1 or t <= s.t[0] { return s.v[0]; }
+		integer k := 0;
+		while k < n - 2 and s.t[k + 1] <= t { k := k + 1; }
+		if t >= s.t[n - 1] { return s.v[n - 1]; }
+		if s.step { return s.v[k]; }
+		float span := s.t[k + 1] - s.t[k];
+		float f := 1.0;
+		if span > 0.0 { f := clamp01((t - s.t[k]) / span); }
+		if s.ease.getOr(k + 1, true) { f := smooth(f); }
+		return s.v[k] + (s.v[k + 1] - s.v[k]) * f;
+	}
+
+	action segment(SimSeries s, float phase) returns float {
+		float v := s.initial;
+		integer k := 0;
+		while k < s.seg.size() {
+			sequence<float> g := s.seg[k];
+			if phase >= g[1] { v := g[3]; }
+			else if phase >= g[0] {
+				float f := clamp01((phase - g[0]) / (g[1] - g[0]));
+				if s.segEase[k] { f := smooth(f); }
+				return g[2] + (g[3] - g[2]) * f;
+			} else { return v; }
+			k := k + 1;
+		}
+		return v;
+	}
+
+	action noise(SimRun run, string stateKey, SimSeries s) returns float {
+		float target := s.mean;
+		string ep;
+		for ep in s.during.keys() {
+			if active(run, ep) { target := s.during[ep]; }
+		}
+		float v := run.noise.getOr(stateKey, target);
+		v := v + (target - v) * s.relax + (rand() * 2.0 - 1.0) * s.amp;
+		run.noise[stateKey] := v;
+		return v;
+	}
+
+	action metric(SimRun run, string name) returns float {
+		if name = "good" { return run.good.toFloat(); }
+		if name = "rejected" { return run.rejected.toFloat(); }
+		integer n := run.histBad.size();
+		if name = "rejectRate" {
+			if n = 0 { return 0.0; }
+			integer bad := 0;
+			boolean b;
+			for b in run.histBad { if b { bad := bad + 1; } }
+			return 100.0 * bad.toFloat() / n.toFloat();
+		}
+		if name = "rate" {
+			float span := float.min(run.p.windowSec, float.max(currentTime - run.startedAt, run.p.cycle));
+			if n = 0 or span <= 0.0 { return 60.0 / run.p.cycle; }
+			return n.toFloat() / span * 60.0;
+		}
+		return 0.0;
+	}
+
+	// ----------------------------------------------------------------- episodes and quality
+
+	action advanceEpisodes(SimRun run) {
+		SimEpisode ep;
+		for ep in run.p.episodes {
+			if run.episodeEnd[ep.name] <= currentTime and run.episodeStart[ep.name] <= currentTime {
+				run.episodeEnd[ep.name] := currentTime + between(ep.duration);
+				run.episodeStart[ep.name] := run.episodeEnd[ep.name] + between(ep.every);
+			}
+		}
+	}
+
+	action active(SimRun run, string name) returns boolean {
+		return currentTime < run.episodeEnd.getOr(name, 0.0);
+	}
+
+	/** One good/reject draw per finished cycle; keeps the window's history for the rates. */
+	action countCycles(SimRun run, integer cyclesNow) {
+		while run.cycles < cyclesNow {
+			float pr := run.p.rejectP;
+			string ep;
+			for ep in run.p.rejectDuring.keys() {
+				if active(run, ep) { pr := run.p.rejectDuring[ep]; }
+			}
+			boolean bad := rand() < pr;
+			if bad { run.rejected := run.rejected + 1; } else { run.good := run.good + 1; }
+			run.histT.append(currentTime);
+			run.histBad.append(bad);
+			run.cycles := run.cycles + 1;
+		}
+		while run.histT.size() > 0 and run.histT[0] < currentTime - run.p.windowSec {
+			run.histT.remove(0);
+			run.histBad.remove(0);
+		}
+	}
+
+	// ----------------------------------------------------------------- parsing
+
+	action parse(AnyExtractor ax) returns SimProgram {
+		SimProgram p := new SimProgram;
+		p.key := ax.getStringOr("key", "");
+		p.cycle := ax.getFloatOr("cycle", 10.0);
+		if p.cycle <= 0.0 { p.cycle := 10.0; }
+		any g;
+		for g in ax.getSequenceOr("groups", new sequence<any>) {
+			AnyExtractor gx := AnyExtractor.create(g);
+			SimGroup grp := new SimGroup;
+			grp.type := gx.getStringOr("type", "c8y_Simulation");
+			grp.fragment := gx.getStringOr("fragment", grp.type);
+			grp.every := float.max(MIN_EVERY, gx.getFloatOr("every", 1.0));
+			any s;
+			for s in gx.getSequenceOr("series", new sequence<any>) {
+				grp.series.append(parseSeries(AnyExtractor.create(s)));
+			}
+			p.groups.append(grp);
+		}
+		any e;
+		for e in ax.getSequenceOr("episodes", new sequence<any>) {
+			AnyExtractor ex := AnyExtractor.create(e);
+			SimEpisode ep := new SimEpisode;
+			ep.name := ex.getStringOr("name", "episode");
+			ep.first := floats(ex.getSequenceOr("first", new sequence<any>));
+			ep.every := floats(ex.getSequenceOr("every", new sequence<any>));
+			ep.duration := floats(ex.getSequenceOr("duration", new sequence<any>));
+			p.episodes.append(ep);
+		}
+		if ax.getDictionaryOr("quality", new dictionary<any, any>).size() > 0 {
+			p.hasQuality := true;
+			p.rejectP := ax.getFloatOr("quality.rejectP", 0.0);
+			p.rejectDuring := floatDict(ax.getDictionaryOr("quality.during", new dictionary<any, any>));
+			p.windowSec := float.max(1.0, ax.getFloatOr("quality.window", 300.0));
+		}
+		return p;
+	}
+
+	action parseSeries(AnyExtractor sx) returns SimSeries {
+		SimSeries s := new SimSeries;
+		s.name := sx.getStringOr("name", "value");
+		s.unit := sx.getStringOr("unit", "");
+		s.decimals := sx.getIntegerOr("decimals", -1);
+		if sx.getDictionaryOr("keyframes", new dictionary<any, any>).size() > 0 {
+			s.kind := "keyframes";
+			s.t := floats(sx.getSequenceOr("keyframes.t", new sequence<any>));
+			s.v := floats(sx.getSequenceOr("keyframes.v", new sequence<any>));
+			s.step := sx.getBooleanOr("keyframes.step", false);
+			any b;
+			for b in sx.getSequenceOr("keyframes.ease", new sequence<any>) { s.ease.append(toBool(b, true)); }
+		} else if sx.getSequenceOr("segments", new sequence<any>).size() > 0 {
+			s.kind := "segments";
+			s.initial := sx.getFloatOr("initial", 0.0);
+			any g;
+			for g in sx.getSequenceOr("segments", new sequence<any>) {
+				AnyExtractor gx := AnyExtractor.create(g);
+				sequence<float> f := floats(gx.getSequenceOr("", new sequence<any>));
+				if f.size() >= 4 and f[1] > f[0] {
+					s.seg.append([f[0], f[1], f[2], f[3]]);
+					s.segEase.append(f.size() < 5 or f[4] != 0.0);
+				}
+			}
+		} else if sx.getDictionaryOr("noise", new dictionary<any, any>).size() > 0 {
+			s.kind := "noise";
+			s.mean := sx.getFloatOr("noise.mean", 0.0);
+			s.amp := sx.getFloatOr("noise.amp", 0.0);
+			s.relax := clamp01(sx.getFloatOr("noise.relax", 1.0));
+			s.during := floatDict(sx.getDictionaryOr("noise.during", new dictionary<any, any>));
+		} else {
+			s.kind := "metric";
+			s.metric := sx.getStringOr("metric", "");
+		}
+		return s;
+	}
+
+	// ----------------------------------------------------------------- helpers
+
+	/** Numbers from a JSON array; booleans count as 0/1 (segments' ease flag). */
+	action floats(sequence<any> xs) returns sequence<float> {
+		sequence<float> out := new sequence<float>;
+		any x;
+		for x in xs {
+			switch (x as v) {
+				case float: { out.append(v); }
+				case integer: { out.append(v.toFloat()); }
+				case boolean: { if v { out.append(1.0); } else { out.append(0.0); } }
+				default: { out.append(0.0); }
+			}
+		}
+		return out;
+	}
+
+	action floatDict(dictionary<any, any> d) returns dictionary<string, float> {
+		dictionary<string, float> out := new dictionary<string, float>;
+		any k;
+		for k in d.keys() {
+			sequence<float> f := floats([d[k]]);
+			switch (k as name) {
+				case string: { out[name] := f[0]; }
+				default: { }
+			}
+		}
+		return out;
+	}
+
+	action toBool(any x, boolean dflt) returns boolean {
+		switch (x as v) {
+			case boolean: { return v; }
+			case integer: { return v != 0; }
+			default: { return dflt; }
+		}
+	}
+
+	action between(sequence<float> range) returns float {
+		if range.size() = 0 { return 0.0; }
+		if range.size() = 1 { return range[0]; }
+		return range[0] + rand() * (range[1] - range[0]);
+	}
+
+	action rand() returns float {
+		return (1000000).rand().toFloat() / 1000000.0;
+	}
+
+	action smooth(float f) returns float {
+		return f * f * (3.0 - 2.0 * f);
+	}
+
+	action clamp01(float f) returns float {
+		if f < 0.0 { return 0.0; }
+		if f > 1.0 { return 1.0; }
+		return f;
+	}
+}
