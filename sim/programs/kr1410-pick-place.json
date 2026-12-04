@@ -32,7 +32,7 @@
   {
    "type": "c8y_JointPosition",
    "fragment": "c8y_JointPosition",
-   "every": 0.25,
+   "every": 1,
    "series": [
     {
      "name": "J1",

@@ -55,14 +55,19 @@ deployed on the tenant) plays any valid program. A new machine never needs new E
 ## Designing the program
 
 **Cycle.** One repeating machine cycle in seconds. Choose it for the viewer, not the real
-machine: a dashboard updates a few times per second, so a 0.4 s real cycle is unreadable. Slow
-it down (2–5 s for indexing machines, the real time for robots) and say so in `description`.
+machine: the model gets one measurement per second at most, so a 0.4 s real cycle is unreadable.
+Slow it down until every move lasts at least 2 s (10–15 s cycles for indexing machines, the real
+time for robots) and say so in `description`.
 
 **Groups.** One group = one measurement type/fragment sent every `every` seconds.
-- Motion that drives the 3D model: one group, `every` 0.2–0.5 s.
-- Process values and KPIs: separate groups, `every` 5–60 s.
-- Total load is limited to 10 measurements/s (the validator refuses more). Stored programs at
-  5/s produce about 18,000 measurements per hour, so keep motion fast and the rest slow.
+- `every` is at least 1 s (schema and RigSimulator), so each group sends at most one measurement
+  per second. Put all series that are due together into one group: one measurement, not several.
+- Motion that drives the 3D model: one group, `every` 1 s. The widget eases between values, but a
+  move shorter than about 2 s is only sampled once or twice; the validator reports a periodic or
+  handed-over joint that moves too far between two sends.
+- Process values and KPIs: one group (or a few), `every` 5–60 s.
+- The validator refuses more than 5 measurements/s for all groups and warns above 2/s. Stored,
+  1.2/s is about 4,300 measurements per hour.
 
 **Series kinds** (exactly one per series):
 

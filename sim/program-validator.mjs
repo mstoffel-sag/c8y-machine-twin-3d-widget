@@ -7,8 +7,8 @@ import { checkSchema } from '../lib/schema-check.mjs';
 export const PROGRAM_TYPE = 'c8y_SimulationProgram';
 
 /** Above this many measurements per second (all groups) a program is refused; above WARN_RATE it warns. */
-export const MAX_RATE = 10;
-export const WARN_RATE = 5;
+export const MAX_RATE = 5;
+export const WARN_RATE = 2;
 
 // ---------------------------------------------------------------- rules the schema can't express
 

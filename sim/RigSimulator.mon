@@ -94,8 +94,8 @@ monitor RigSimulator {
 	constant string PROGRAM_TYPE := "c8y_SimulationProgram";
 	/** Never run longer than this per start, whatever stopAt says (seconds). */
 	constant float MAX_RUN := 28800.0;
-	/** Fastest tick, so a mistyped program can't flood the tenant (seconds). */
-	constant float MIN_EVERY := 0.1;
+	/** Fastest send interval per group, so no program floods the tenant (seconds). */
+	constant float MIN_EVERY := 1.0;
 
 	dictionary<string, SimRun> runs;
 	dictionary<string, listener> tickers;

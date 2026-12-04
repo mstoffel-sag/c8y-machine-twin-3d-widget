@@ -1,9 +1,9 @@
 {
  "$schema": "../simulation-program.schema.json",
  "key": "cartoner-c2155",
- "name": "Cartoner C 2155 (schematic), 3 s cycle",
- "description": "Schematic intermittent cartoner in the class of the Uhlmann C 2155 (not manufacturer data). Each cycle both chains index one 140 mm pitch, then the pusher moves the product into its carton and the closer tucks a flap. Real machines run up to 150 cartons/min (0.4 s); this runs 3 s per cycle so a dashboard can follow it. Production and process values are invented but plausible; every 4 to 12 minutes the feeder vacuum weakens for up to 90 s and rejects rise. Feeds the \"Cartoner C 2155 (schematic)\" rig preset.",
- "cycle": 3,
+ "name": "Cartoner C 2155 (schematic), 12 s cycle",
+ "description": "Schematic intermittent cartoner in the class of the Uhlmann C 2155 (not manufacturer data). Each cycle both chains index one 140 mm pitch, then the pusher moves the product into its carton and the closer tucks a flap. Real machines run up to 150 cartons/min (0.4 s); this runs 12 s per cycle so a dashboard that gets one measurement per second can follow it. Production and process values are invented but plausible; every 4 to 12 minutes the feeder vacuum weakens for up to 90 s and rejects rise. Feeds the \"Cartoner C 2155 (schematic)\" rig preset.",
+ "cycle": 12,
  "episodes": [
   {
    "name": "weak_vacuum",
@@ -32,7 +32,7 @@
   {
    "type": "c8y_CartonerAxes",
    "fragment": "c8y_CartonerAxes",
-   "every": 0.2,
+   "every": 1,
    "series": [
     {
      "name": "ProductChain",

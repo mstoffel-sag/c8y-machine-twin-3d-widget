@@ -68,7 +68,7 @@ Everything for the Kassow KR1410 example is in the repository. The tenant steps 
    c8y events create --device "KR1410 demo" --type c8y_SimulationControl --text "Simulation started" --template "{c8y_SimulationControl: {running: true, program: 'kr1410-pick-place', stopAt: $(($(date +%s) + 3600))}}"
    ```
    The robot runs a 12.3 s pick-and-place cycle: `c8y_JointPosition` with `J1` … `J7` in degrees
-   four times a second, and every 5 s `c8y_RobotStatus` with picks per minute, placed and dropped
+   once a second, and every 5 s `c8y_RobotStatus` with picks per minute, placed and dropped
    parts, drop rate, gripper vacuum and J2 motor temperature. Every few minutes the gripper vacuum
    leaks and parts drop, which makes a good story for graph and KPI widgets next to the 3D view.
 4. Add **Machine Twin 3D** to the device's dashboard. In its settings: **Upload**
@@ -293,7 +293,7 @@ Streaming Analytics > EPL apps and activate it.
 
 A program has a `cycle` in seconds, optional `episodes` (random disturbances) and `quality`
 (good/reject draw per cycle), and `groups`: each group is one measurement sent every `every`
-seconds. Each series is exactly one of `keyframes` (value at cycle times), `segments` (moves over
+seconds (at least 1 s, so a running simulation sends one measurement per group per second at most). Each series is exactly one of `keyframes` (value at cycle times), `segments` (moves over
 the cycle phase 0..1), `noise` (random walk, shifted during episodes) or `metric` (good,
 rejected, rejectRate, rate). `sim/simulation-program.schema.json` documents every field.
 
