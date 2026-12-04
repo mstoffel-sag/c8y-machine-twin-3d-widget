@@ -39,7 +39,7 @@ the documents above:
   upload/delete for GLB, rigs and programs), `widget-config.model.ts` (stored config).
 - `cad/`: scene and rig schemas, validators and CLIs; example models (`*.glb`, `*.rig.json`, `*.scene.json`).
 - `sim/`: `RigSimulator.mon`, program schema, validator and CLI, example programs in `sim/programs/`.
-- `lib/`: `schema-check.mjs` (JSON Schema checker) and `c8y.mjs` (REST helpers) shared by the CLIs.
+- `lib/`: `schema-check.mjs`, the JSON Schema checker shared by the validators.
 - `tools/`: Python converters for real CAD data.
 
 The validators (`cad/rig-validator.mjs`, `sim/program-validator.mjs`, `lib/schema-check.mjs`) are
@@ -66,11 +66,13 @@ validates in the terminal also validates in the widget. Change validation in one
 
 - `npm install`, then `npm run build` (needs Node 22 or newer; some shells default to an older
   nvm Node) produces `dist/machine-twin-3d.zip`. `npx tsc -p tsconfig.app.json --noEmit` type-checks.
-- The CLIs need Node 18+ and a Cumulocity session in the environment for upload/list/pull
-  (`eval $(c8y sessions set)` exports `C8Y_HOST` and `C8Y_TOKEN`).
-- Deploying a version: upload it to the extension's versions, check the response (201) and the
-  extension's `manifest.version`, re-tag it `latest`, and only then point Cockpit's
-  `config.remotes` at `machine-twin-3d@<version>`. A tenant keeps at most 20 versions per extension.
+- The Node tools (`cad/scene.mjs`, `cad/rig.mjs`, `sim/program.mjs`, Node 18+) only validate,
+  build and print (`body`); they never talk to a tenant. **Everything on a tenant goes through
+  go-c8y-cli** (`c8y`): plugin (`c8y ui plugins create`, `c8y ui applications plugins
+  install|update`), EPL app (`c8y api ... /service/cep/eplfiles`), rigs and programs
+  (`node … body <file> | c8y inventory create --template "input.value"`), starting and stopping
+  simulations (`c8y events create --type c8y_SimulationControl`). The README section "Working with
+  a tenant" has the exact commands. Use `--dry` to preview a mutation.
+- Deploying a plugin version: check the upload succeeded before pointing Cockpit at it. A tenant
+  keeps at most 20 versions per extension.
 - `RigSimulator.mon` is deployed once per tenant as an EPL app; redeploying ends running simulations.
-- `node sim/program.mjs start <key> --device <id> [--minutes N] [--live]` / `stop --device <id>`
-  start and stop a simulation without the widget (it writes the same control event).

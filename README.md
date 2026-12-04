@@ -23,7 +23,7 @@ line and the widget) and a skill that tells an AI how to write it.
 | `src/app/widget/` | The widget: 3D view (`motion-view.component.ts`), model and rig loading (`machine-twin-widget.component.ts`, `rig.ts`), settings (`machine-twin-config.component.ts`) |
 | `cad/` | Schemas, validators and CLIs for scenes and rigs; the example models with their rigs |
 | `sim/` | `RigSimulator.mon` (the EPL app that plays programs), program schema, validator and CLI, example programs |
-| `lib/` | JSON Schema checker and Cumulocity REST helpers shared by the CLIs |
+| `lib/` | JSON Schema checker shared by the validators |
 | `tools/` | Converters from real CAD data: `step2glb.py` (STEP), `urdf2rig.py` (URDF), `glb_writer.py` |
 | `.claude/skills/` | Skills for AI assistants: `scene-model`, `rig-definition`, `simulation-program` (open Agent Skills format; `.github/skills` and `.agents/skills` link here) |
 | `AGENTS.md` | Instructions for AI coding agents (Codex, Copilot, Cursor and others read it); `CLAUDE.md` imports it |
@@ -37,20 +37,35 @@ Examples (kept as references, nothing in the code depends on them):
 
 ## Example: robot dashboard in five minutes
 
-Everything for the Kassow KR1410 example is in the repository. On a tenant:
+Everything for the Kassow KR1410 example is in the repository. The tenant steps use
+[go-c8y-cli](https://goc8ycli.netlify.app) (`c8y`) and Node 18+ (see *Working with a tenant*).
 
-1. Deploy the plugin (`machine-twin-3d.zip` from the GitHub release) and the EPL app
-   `RigSimulator.mon` (Administration > Streaming Analytics > EPL apps, activate).
-2. Upload the rig and the simulation program to the tenant's libraries:
+1. Log in and deploy the plugin and the EPL app `RigSimulator`:
    ```bash
    eval $(c8y sessions set)
    ```
    ```bash
-   node cad/rig.mjs upload cad/kassow-kr1410.rig.json && node sim/program.mjs upload sim/programs/kr1410-pick-place.json
+   c8y ui plugins create --file https://github.com/mstoffel-sag/machine-twin-3d/releases/latest/download/machine-twin-3d.zip --tag latest
    ```
-3. Create a device for the demo and start the program on it, so its data points exist:
    ```bash
-   node sim/program.mjs start kr1410-pick-place --device <device id> --minutes 60
+   c8y ui applications plugins install --application cockpit --plugin machine-twin-3d@latest
+   ```
+   ```bash
+   c8y api POST /service/cep/eplfiles --template "{name: 'RigSimulator', state: 'active', contents: importstr 'sim/RigSimulator.mon'}"
+   ```
+2. Put the rig and the simulation program into the tenant's libraries:
+   ```bash
+   node cad/rig.mjs body cad/kassow-kr1410.rig.json | c8y inventory create --template "input.value"
+   ```
+   ```bash
+   node sim/program.mjs body sim/programs/kr1410-pick-place.json | c8y inventory create --template "input.value"
+   ```
+3. Create a device for the demo and start the program on it for an hour, so its data points exist:
+   ```bash
+   c8y devices create --name "KR1410 demo"
+   ```
+   ```bash
+   c8y events create --device "KR1410 demo" --type c8y_SimulationControl --text "Simulation started" --template "{c8y_SimulationControl: {running: true, program: 'kr1410-pick-place', stopAt: $(($(date +%s) + 3600))}}"
    ```
    The robot runs a 12.3 s pick-and-place cycle: `c8y_JointPosition` with `J1` … `J7` in degrees
    four times a second, and every 5 s `c8y_RobotStatus` with picks per minute, placed and dropped
@@ -60,12 +75,12 @@ Everything for the Kassow KR1410 example is in the repository. On a tenant:
    `cad/kassow-kr1410.glb`, pick **Kassow KR1410** in the rig library and press **Use**, pick the
    data points `c8y_JointPosition` → `J1` to `J7` in that order, set Simulation to *On this device,
    stored* with program **Kassow KR1410 pick and place**, and save.
-5. From now on **Simulate** and **Stop simulation** in the widget start and stop it (as do
-   `node sim/program.mjs start|stop`), and **Replay** plays back what was recorded.
+5. From now on **Simulate** and **Stop simulation** in the widget start and stop it, and
+   **Replay** plays back what was recorded.
 
 A real robot only needs its joint angles as measurements (any fragment and series names, degrees
 or with `scale` for radians); pick those as data points instead, and simulate on it only with
-*live only* (`--live`), so no simulated data lands in its history.
+*live only* (`transient: true` in the start event), so no simulated data lands in its history.
 
 The cartoner works the same way with `cad/cartoner-c2155-schematic.*` and
 `sim/programs/cartoner-c2155.json` (8 joints from `c8y_CartonerAxes`).
@@ -100,9 +115,8 @@ without skill support read `AGENTS.md`, which points to them. A typical session:
    ```bash
    node sim/program.mjs validate sim/programs/<key>.json
    ```
-4. **Upload** the three with the CLIs (`node cad/rig.mjs upload`, `node sim/program.mjs upload`;
-   the GLB in the widget settings), or with the **Upload** buttons in the widget settings, which
-   run the same validators in the browser.
+4. **Upload** them with go-c8y-cli (see *Working with a tenant*) or with the **Upload** buttons in
+   the widget settings, which run the same validators in the browser.
 
 What the validators catch is what an AI tends to get wrong: unknown or misspelled properties,
 keyframes out of order, overlapping moves, parts that don't exist in the model, joints that
@@ -207,13 +221,13 @@ node cad/rig.mjs validate cad/my-machine.rig.json --model cad/my-machine.glb
 ```
 
 ```bash
-node cad/rig.mjs upload cad/my-machine.rig.json
+node cad/rig.mjs body cad/my-machine.rig.json | c8y inventory create --template "input.value"
 ```
 
 The validator (`cad/rig-validator.mjs`, also used by the widget) checks the schema, unique joint
 names, `parent` references, non-zero axes, `min` <= `max` and prefixes claimed twice; with
 `--model` it lists how many nodes each joint moves and warns about prefixes that match nothing.
-`list` shows the tenant's rig library, `pull <name>` downloads a rig.
+`body` validates and prints the rig as a managed object for `c8y inventory create`.
 
 ## Widget
 
@@ -263,8 +277,8 @@ linear joints the unit their `scale` converts from.
 ## Simulation
 
 `sim/RigSimulator.mon` is one EPL app (Streaming Analytics) that plays any simulation program.
-Deploy it once per tenant: upload it in Administration > Streaming Analytics > EPL apps and
-activate it.
+Deploy it once per tenant (see *Working with a tenant*), or upload it in Administration >
+Streaming Analytics > EPL apps and activate it.
 
 - **Control:** the widget's **Simulate** button creates an event of type `c8y_SimulationControl`
   on the widget's device, with `c8y_SimulationControl: {running, stopAt, program, transient,
@@ -282,26 +296,80 @@ A program has a `cycle` in seconds, optional `episodes` (random disturbances) an
 seconds. Each series is exactly one of `keyframes` (value at cycle times), `segments` (moves over
 the cycle phase 0..1), `noise` (random walk, shifted during episodes) or `metric` (good,
 rejected, rejectRate, rate). `sim/simulation-program.schema.json` documents every field.
-`node sim/program.mjs start <key> --device <id> [--minutes 30] [--live]` and `stop --device <id>`
-start and stop a program without the widget.
 
 ```bash
 node sim/program.mjs validate sim/programs/my-machine.json
 ```
 
 ```bash
-eval $(c8y sessions set)
-```
-
-```bash
-node sim/program.mjs upload sim/programs/my-machine.json
+node sim/program.mjs body sim/programs/my-machine.json | c8y inventory create --template "input.value"
 ```
 
 The validator checks the schema plus ordering, episode references, the load limit (10
 measurements/s) and values that jump back at the end of a cycle: those must be marked
 `"wraps": "period"` (rig joint with that `period`, moving less than half of it per send) or
-`"wraps": "handover"` (rig joint with a `snap`, range printed). `list` and `pull <key>` work as
-for rigs.
+`"wraps": "handover"` (rig joint with a `snap`, range printed).
+
+## Working with a tenant
+
+The repository's Node tools only validate and build; everything that talks to a tenant uses
+[go-c8y-cli](https://goc8ycli.netlify.app) (`c8y`, tested with 2.59). It asks before every change
+(`--force` skips that in scripts, `--dry` shows the request without sending it). Log in once per shell:
+
+```bash
+eval $(c8y sessions set)
+```
+
+**Plugin.** From a GitHub release (or a local `dist/machine-twin-3d.zip`), then into Cockpit:
+
+```bash
+c8y ui plugins create --file https://github.com/mstoffel-sag/machine-twin-3d/releases/latest/download/machine-twin-3d.zip --tag latest
+```
+
+```bash
+c8y ui applications plugins install --application cockpit --plugin machine-twin-3d@latest
+```
+
+For a new version run `create` again and `c8y ui applications plugins update --application cockpit
+--plugin machine-twin-3d@latest`. A tenant keeps at most 20 versions per extension
+(`c8y ui plugins versions list` / `delete` to clean up).
+
+**EPL app** (once per tenant; redeploying ends running simulations):
+
+```bash
+c8y api POST /service/cep/eplfiles --template "{name: 'RigSimulator', state: 'active', contents: importstr 'sim/RigSimulator.mon'}"
+```
+
+To update it, `PUT /service/cep/eplfiles/<id>` with the same template (`c8y api GET /service/cep/eplfiles` lists the ids).
+
+**Rigs and programs.** `body` validates a document and prints it as a managed object; `c8y` creates
+it. To replace one, delete the old one first (it asks before deleting):
+
+```bash
+node sim/program.mjs body sim/programs/my-machine.json | c8y inventory create --template "input.value"
+```
+
+```bash
+c8y inventory find --query "type eq 'c8y_SimulationProgram' and c8y_SimulationProgram.key eq 'my-machine'" | c8y inventory delete
+```
+
+```bash
+c8y inventory find --query "type eq 'c8y_SimulationProgram'" --select "id,name,c8y_SimulationProgram.key" -o table
+```
+
+Rigs work the same with `node cad/rig.mjs body`, type `c8y_RigDefinition` and their `name`
+(`--query "type eq 'c8y_RigDefinition' and name eq 'My machine'"`).
+
+**Start and stop a simulation** (what the widget's Simulate button does; the shell computes
+`stopAt` in epoch seconds). Add `transient: true` for live only on a real machine's device:
+
+```bash
+c8y events create --device <device> --type c8y_SimulationControl --text "Simulation started" --template "{c8y_SimulationControl: {running: true, program: 'my-machine', stopAt: $(($(date +%s) + 1800))}}"
+```
+
+```bash
+c8y events create --device <device> --type c8y_SimulationControl --text "Simulation stopped" --template "{c8y_SimulationControl: {running: false}}"
+```
 
 ## Develop
 
@@ -328,15 +396,11 @@ Building yourself:
 
 ```bash
 npm run build      # dist/machine-twin-3d.zip
-npm run deploy -- -u https://<tenant>.cumulocity.com
 ```
 
-Or upload `dist/machine-twin-3d.zip` in Administration > Ecosystem > Extensions, then add the
-plugin to Cockpit.
+Deploy it with go-c8y-cli (see *Working with a tenant*, `--file dist/machine-twin-3d.zip`), or
+upload it in Administration > Ecosystem > Extensions and add the plugin to Cockpit.
 
-- A tenant keeps at most 20 versions per extension; delete old ones before uploading more.
-- Versions uploaded through the API need a re-tag (`PUT .../versions/<version>` with
-  `{"tags":["latest"]}`) before Administration shows them as the latest.
 - The widget id stays `cad-robot-3d-widget` (its id until 1.6): dashboards refer to widgets by
   id, so renaming it would orphan saved widgets.
 

@@ -12,7 +12,7 @@ deployed on the tenant) plays any valid program. A new machine never needs new E
 | File | What |
 |---|---|
 | `sim/simulation-program.schema.json` | JSON Schema: the contract. Read it before writing a program. |
-| `sim/program.mjs` | `validate`, `upload`, `list`, `pull` (Node 18+, no dependencies) |
+| `sim/program.mjs` | `validate`, `body` (prints the program as a managed object for go-c8y-cli; Node 18+, no dependencies) |
 | `sim/programs/cartoner-c2155.json` | Example: indexing machine with segments, episodes, quality counters, noise |
 | `sim/programs/kr1410-pick-place.json` | Example: robot pick and place with joint keyframes, a step signal (vacuum) and a disturbance episode |
 
@@ -33,12 +33,16 @@ deployed on the tenant) plays any valid program. A new machine never needs new E
    ```bash
    node sim/program.mjs validate sim/programs/<key>.json
    ```
-5. **Upload** (needs a c8y session; creates or replaces the program with that key):
+5. **Upload** with go-c8y-cli (`c8y`). If a program with this key exists, delete it first (the
+   second command; `c8y` asks before deleting):
    ```bash
    eval $(c8y sessions set)
    ```
    ```bash
-   node sim/program.mjs upload sim/programs/<key>.json
+   c8y inventory find --query "type eq 'c8y_SimulationProgram' and c8y_SimulationProgram.key eq '<key>'" | c8y inventory delete
+   ```
+   ```bash
+   node sim/program.mjs body sim/programs/<key>.json | c8y inventory create --template "input.value"
    ```
    This writes to the tenant: say which tenant and get the user's go-ahead first. Without a
    terminal, the user can upload the file in the widget settings (Simulation program > Upload),

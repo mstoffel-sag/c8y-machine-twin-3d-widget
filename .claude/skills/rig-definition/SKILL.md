@@ -13,7 +13,7 @@ point.
 | File | What |
 |---|---|
 | `cad/rig.schema.json` | JSON Schema: the contract. Read it before writing a rig. |
-| `cad/rig.mjs` | `validate [--model x.glb]`, `upload`, `list`, `pull` (Node 18+, no dependencies) |
+| `cad/rig.mjs` | `validate [--model x.glb]`, `body` (prints the rig as a managed object for go-c8y-cli; Node 18+, no dependencies) |
 | `cad/kassow-kr1410.rig.json` | Example: 7-axis robot arm, serial chain |
 | `cad/cartoner-c2155-schematic.rig.json` | Example: machine with independent stations (`parent`), `period`, `snap` |
 
@@ -42,8 +42,10 @@ point.
    eval $(c8y sessions set)
    ```
    ```bash
-   node cad/rig.mjs upload cad/<model>.rig.json
+   node cad/rig.mjs body cad/<model>.rig.json | c8y inventory create --template "input.value"
    ```
+   A rig with the same name already in the library: delete it first with
+   `c8y inventory find --query "type eq 'c8y_RigDefinition' and name eq '<name>'" | c8y inventory delete`.
    Without a terminal: widget settings > Rig > Upload. In the widget: pick the GLB, pick the rig in
    the library and press **Use**, press **Check rig**, then select one data point per joint in the
    joints' order.
